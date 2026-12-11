@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and edit:   cp terraform.tfvars.example terraform.tfvars
+aws_region       = "ap-south-1"
+instance_type    = "m7i-flex.large"
+root_volume_gb   = 25
+public_key_path  = "~/.ssh/quizbattle.pub"
+private_key_path = "~/.ssh/quizbattle"
+my_ip_cidr       = "0.0.0.0/0" # better: "<your-ip>/32"

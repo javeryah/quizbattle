@@ -1,0 +1,8 @@
+node_modules
+coverage
+reports
+test
+.scannerwork
+npm-debug.log
+Dockerfile
+.dockerignore

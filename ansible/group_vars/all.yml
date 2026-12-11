@@ -1,0 +1,11 @@
+# Settings shared by all playbooks.
+# Tip: encrypt secrets with  ansible-vault encrypt_string 'MyPass' --name grafana_admin_password
+
+grafana_admin_password: "QuizBattle@2026"   # change me
+swap_size_mb: 2048
+
+# Pinned tool versions (pinning protects you from a bad upstream release —
+# e.g. Trivy v0.69.4 was a malicious release in March 2026)
+trivy_version: "0.69.3"
+nodejs_major: 22
+sonarqube_image: "sonarqube:community"

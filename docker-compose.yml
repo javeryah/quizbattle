@@ -1,0 +1,52 @@
+# Run the whole app on your laptop:   docker compose up --build
+# Then open http://localhost:8080
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: quizbattle
+      POSTGRES_PASSWORD: quizbattle
+      POSTGRES_DB: quizbattle
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quizbattle"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    image: quizbattle-backend:local
+    environment:
+      DB_HOST: postgres
+      DB_USER: quizbattle
+      DB_PASSWORD: quizbattle
+      DB_NAME: quizbattle
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "4000:4000"   # optional: direct API access + /metrics
+
+  frontend:
+    build: ./frontend
+    image: quizbattle-frontend:local
+    environment:
+      BACKEND_URL: http://backend:4000
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

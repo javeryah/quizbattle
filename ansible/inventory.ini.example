@@ -1,0 +1,15 @@
+# Terraform generates ansible/inventory.ini automatically.
+# If you created the servers by hand, copy this file to inventory.ini and fill in the IPs.
+[ci]
+ci-server ansible_host=13.200.10.10
+
+[app]
+app-server ansible_host=13.200.10.20 private_ip=172.31.5.20
+
+[all:vars]
+ansible_user=ubuntu
+ansible_ssh_private_key_file=~/.ssh/quizbattle
+ansible_python_interpreter=/usr/bin/python3
+app_public_ip=13.200.10.20
+app_private_ip=172.31.5.20
+ci_public_ip=13.200.10.10

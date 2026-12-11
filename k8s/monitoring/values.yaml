@@ -1,0 +1,45 @@
+# Helm values for the "kube-prometheus-stack" chart (Prometheus + Grafana + Alertmanager + exporters).
+# Installed by Ansible:  helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring -f values.yaml
+# Sized small to fit on one m7i-flex.large next to the app.
+
+grafana:
+  adminUser: admin
+  adminPassword: __GRAFANA_PASSWORD__   # Ansible replaces this
+  service:
+    type: NodePort
+    nodePort: 30300                     # http://<APP_SERVER_IP>:30300
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard          # any ConfigMap with this label becomes a dashboard
+      searchNamespace: ALL
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30900                     # http://<APP_SERVER_IP>:30900
+  prometheusSpec:
+    retention: 3d
+    scrapeInterval: 15s
+    # Pick up ServiceMonitors / rules from every namespace, not only ones made by this chart
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 1Gi }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+
+# k3s runs these inside one binary, so the default scrapers can't reach them — turn them off.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
