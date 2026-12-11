@@ -171,6 +171,12 @@
                 }
       no_log: true
 
+    - name: Create the systemd override directory for Jenkins
+      ansible.builtin.file:
+        path: /etc/systemd/system/jenkins.service.d
+        state: directory
+        mode: "0755"
+
     - name: Tell Jenkins to skip the setup wizard and load jenkins.yaml
       ansible.builtin.copy:
         dest: /etc/systemd/system/jenkins.service.d/override.conf
