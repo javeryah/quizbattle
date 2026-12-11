@@ -129,6 +129,7 @@
               restart: unless-stopped
               ports:
                 - "9000:9000"
+                - "80:9000"     # same UI on port 80, for networks that block 9000
               environment:
                 SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
                 SONAR_WEB_JAVAOPTS: "-Xmx512m"

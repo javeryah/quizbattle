@@ -18,7 +18,7 @@ output "urls" {
   value = {
     quizbattle = "http://${aws_eip.app.public_ip}"
     jenkins    = "http://${aws_eip.ci.public_ip}:8080"
-    sonarqube  = "http://${aws_eip.ci.public_ip}:9000"
+    sonarqube  = "http://${aws_eip.ci.public_ip}"
     grafana    = "http://${aws_eip.app.public_ip}:30300"
     prometheus = "http://${aws_eip.app.public_ip}:30900"
   }
