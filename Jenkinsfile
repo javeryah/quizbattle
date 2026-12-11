@@ -4,18 +4,20 @@
 // Jenkins credentials needed (Manage Jenkins -> Credentials):
 //   dockerhub    : Username + password/token for Docker Hub
 //   db-password  : Secret text — PostgreSQL password (letters + digits only)
+//   sonar-token  : Secret text — SonarQube analysis token
 // Jenkins SonarQube server named "sonarqube" (Manage Jenkins -> System), with a token.
+// Global environment variables DOCKERHUB_USER and APP_URL.
+//
+// All of the above is set up as code by Ansible: ansible/playbooks/jenkins-config.yml (JCasC).
 
 pipeline {
     agent any
 
     environment {
-        // ===== CHANGE THESE TWO LINES =====
-        DOCKERHUB_USER = 'your-dockerhub-username'
-        APP_URL        = 'http://APP_SERVER_PUBLIC_IP'
-        // ==================================
-        BACKEND_IMAGE    = "${DOCKERHUB_USER}/quizbattle-backend"
-        FRONTEND_IMAGE   = "${DOCKERHUB_USER}/quizbattle-frontend"
+        // DOCKERHUB_USER and APP_URL are Jenkins global environment variables,
+        // set by Ansible (jenkins-config.yml), so nothing is hardcoded here.
+        BACKEND_IMAGE    = "${env.DOCKERHUB_USER}/quizbattle-backend"
+        FRONTEND_IMAGE   = "${env.DOCKERHUB_USER}/quizbattle-frontend"
         PLAYWRIGHT_IMAGE = 'mcr.microsoft.com/playwright:v1.66.0-noble'
         SCANNER_IMAGE    = 'sonarsource/sonar-scanner-cli:latest'
     }

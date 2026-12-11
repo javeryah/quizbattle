@@ -1,0 +1,217 @@
+# Jenkins Configuration as Code (JCasC), applied by Ansible.
+# Replaces the browser setup wizard: installs plugins, creates the admin user,
+# adds credentials, connects SonarQube and creates the "quizbattle" pipeline job.
+#
+# Run from the ansible/ folder (it asks for the secrets, nothing is stored in git):
+#   ansible-playbook playbooks/jenkins-config.yml
+#
+# Safe to run again (e.g. to change a password or token).
+- name: Configure Jenkins as code (plugins, admin, credentials, SonarQube, job)
+  hosts: ci
+  become: true
+
+  vars_prompt:
+    - name: jenkins_admin_password
+      prompt: "New Jenkins admin password (user: admin). Avoid the $ sign"
+      private: true
+      confirm: true
+    - name: dockerhub_user
+      prompt: "Docker Hub username"
+      private: false
+    - name: dockerhub_token
+      prompt: "Docker Hub access token (Read & Write)"
+      private: true
+    - name: sonar_token
+      prompt: "SonarQube token (starts with sqa_)"
+      private: true
+    - name: db_password
+      prompt: "PostgreSQL password for the app (letters and digits only)"
+      private: true
+
+  vars:
+    github_repo_url: "https://github.com/javeryah/quizbattle.git"
+    jenkins_home: /var/lib/jenkins
+    jenkins_plugins:
+      - workflow-aggregator     # Pipeline
+      - pipeline-stage-view     # stage view on the job page
+      - git
+      - github                  # githubPush() webhook trigger
+      - credentials-binding     # withCredentials
+      - sonar                   # withSonarQubeEnv / waitForQualityGate
+      - htmlpublisher           # Playwright HTML report
+      - junit
+      - timestamper
+      - configuration-as-code   # reads casc/jenkins.yaml
+      - job-dsl                 # creates the pipeline job from code
+
+  tasks:
+    - name: Check the inputs
+      ansible.builtin.assert:
+        that:
+          - jenkins_admin_password | length >= 8
+          - "'$' not in jenkins_admin_password"
+          - dockerhub_user | length > 0
+          - dockerhub_token | length > 0
+          - sonar_token is match('^sqa_')
+          - db_password is match('^[A-Za-z0-9]+$')
+        fail_msg: >-
+          Admin password: at least 8 characters, no $ sign. Sonar token must start with sqa_.
+          DB password: letters and digits only.
+        quiet: true
+
+    # ---------------- Plugins ----------------
+    - name: Stop Jenkins while plugins are installed
+      ansible.builtin.systemd:
+        name: jenkins
+        state: stopped
+
+    - name: Download the Jenkins plugin installation manager
+      ansible.builtin.shell: |
+        set -e
+        URL=$(curl -fsSL https://api.github.com/repos/jenkinsci/plugin-installation-manager-tool/releases/latest \
+          | python3 -c 'import sys,json; print([a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith(".jar")][0])')
+        curl -fsSLo /opt/jenkins-plugin-manager.jar "$URL"
+      args:
+        creates: /opt/jenkins-plugin-manager.jar
+
+    - name: Install Jenkins plugins (with their dependencies)
+      ansible.builtin.command: >-
+        java -jar /opt/jenkins-plugin-manager.jar
+        --war /usr/share/java/jenkins.war
+        --plugin-download-directory {{ jenkins_home }}/plugins
+        --plugins {{ jenkins_plugins | join(' ') }}
+      become_user: jenkins
+      register: plugin_install
+      changed_when: "'Downloaded' in plugin_install.stdout or 'Done' in plugin_install.stdout"
+
+    # ---------------- Configuration as code ----------------
+    - name: Create the JCasC directory
+      ansible.builtin.file:
+        path: "{{ jenkins_home }}/casc"
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: "0700"
+
+    - name: Write jenkins.yaml (Jenkins Configuration as Code)
+      ansible.builtin.copy:
+        dest: "{{ jenkins_home }}/casc/jenkins.yaml"
+        owner: jenkins
+        group: jenkins
+        mode: "0600"
+        content: |
+          jenkins:
+            systemMessage: "QuizBattle CI/CD: configured as code by Ansible (JCasC)"
+            numExecutors: 2
+            securityRealm:
+              local:
+                allowsSignup: false
+                users:
+                  - id: "admin"
+                    password: {{ jenkins_admin_password | to_json }}
+            authorizationStrategy:
+              loggedInUsersCanDoAnything:
+                allowAnonymousRead: false
+            # Used by the Jenkinsfile, so it has no hardcoded username or IP
+            globalNodeProperties:
+              - envVars:
+                  env:
+                    - key: "DOCKERHUB_USER"
+                      value: {{ dockerhub_user | to_json }}
+                    - key: "APP_URL"
+                      value: "http://{{ app_public_ip }}"
+
+          unclassified:
+            location:
+              url: "http://{{ ci_public_ip }}:8080/"
+            sonarGlobalConfiguration:
+              buildWrapperEnabled: true
+              installations:
+                - name: "sonarqube"
+                  serverUrl: "http://localhost:9000"
+                  credentialsId: "sonar-token"
+
+          credentials:
+            system:
+              domainCredentials:
+                - credentials:
+                    - string:
+                        scope: GLOBAL
+                        id: "sonar-token"
+                        description: "SonarQube analysis token"
+                        secret: {{ sonar_token | to_json }}
+                    - string:
+                        scope: GLOBAL
+                        id: "db-password"
+                        description: "PostgreSQL password"
+                        secret: {{ db_password | to_json }}
+                    - usernamePassword:
+                        scope: GLOBAL
+                        id: "dockerhub"
+                        description: "Docker Hub"
+                        username: {{ dockerhub_user | to_json }}
+                        password: {{ dockerhub_token | to_json }}
+
+          jobs:
+            - script: |
+                pipelineJob('quizbattle') {
+                  description('QuizBattle CI/CD pipeline (Jenkinsfile in the repo)')
+                  definition {
+                    cpsScm {
+                      scm {
+                        git {
+                          remote { url('{{ github_repo_url }}') }
+                          branch('*/main')
+                        }
+                      }
+                      scriptPath('Jenkinsfile')
+                      lightweight(true)
+                    }
+                  }
+                }
+      no_log: true
+
+    - name: Tell Jenkins to skip the setup wizard and load jenkins.yaml
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/jenkins.service.d/override.conf
+        mode: "0644"
+        content: |
+          [Service]
+          Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false"
+          Environment="CASC_JENKINS_CONFIG={{ jenkins_home }}/casc/jenkins.yaml"
+      register: jenkins_override
+
+    - name: Start Jenkins
+      ansible.builtin.systemd:
+        name: jenkins
+        state: restarted
+        enabled: true
+        daemon_reload: true
+
+    - name: Wait until Jenkins is up
+      ansible.builtin.uri:
+        url: http://localhost:8080/login
+        status_code: 200
+      register: jenkins_up
+      until: jenkins_up.status == 200
+      retries: 40
+      delay: 6
+
+    - name: Check that the admin login and the pipeline job work
+      ansible.builtin.uri:
+        url: http://localhost:8080/job/quizbattle/api/json
+        url_username: admin
+        url_password: "{{ jenkins_admin_password }}"
+        force_basic_auth: true
+        status_code: 200
+      register: job_check
+      until: job_check.status == 200
+      retries: 10
+      delay: 6
+
+    - name: Done
+      ansible.builtin.debug:
+        msg:
+          - "Jenkins is configured: http://{{ ci_public_ip }}:8080  (user: admin)"
+          - "Pipeline job: http://{{ ci_public_ip }}:8080/job/quizbattle/"
+          - "Next: open the job and click Build Now. Then add the GitHub webhook."

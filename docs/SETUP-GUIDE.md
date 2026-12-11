@@ -149,6 +149,16 @@ SonarQube start hone mein 2–3 minute lagte hain: `http://<CI_IP>:9000`
 
 ## Step 7: Jenkins setup (one-time)
 
+> ⭐ **Aasaan tareeqa (recommended): Jenkins Configuration as Code.** 7.1 se 7.6 tak ke saare browser clicks ki jagah ye ek command chalao (ansible folder se):
+>
+> ```bash
+> ansible-playbook playbooks/jenkins-config.yml
+> ```
+>
+> Ye poochega: naya Jenkins admin password, Docker Hub username + access token, SonarQube token aur DB password. Phir plugins install karta hai, setup wizard skip karta hai, credentials aur SonarQube connection banata hai, aur `quizbattle` pipeline job bhi bana deta hai (`DOCKERHUB_USER` aur `APP_URL` bhi Jenkins mein set ho jate hain, Jenkinsfile edit nahi karni). Uske baad seedha **7.7** par jao. Login: `admin` + jo password diya.
+>
+> Neeche wale manual steps sirf samajhne ke liye hain, ya agar script na chale.
+
 ### 7.1 Unlock
 `http://<CI_IP>:8080` → Ansible wala initial password paste karo → **Install suggested plugins** → admin user banao.
 
@@ -177,19 +187,16 @@ Install ke baad Jenkins restart karo.
 
 Save karo.
 
-### 7.5 Jenkinsfile mein 2 lines badlo
-`Jenkinsfile` kholo aur ye 2 lines edit karo:
+### 7.5 Docker Hub username aur app IP Jenkins mein daalo
+Jenkinsfile mein koi username ya IP hardcoded nahi hai. Ye Jenkins ke global environment variables se aate hain:
+*Manage Jenkins* → *System* → *Global properties* → ✅ **Environment variables** → Add:
 
-```groovy
-DOCKERHUB_USER = 'your-dockerhub-username'   // apna Docker Hub username
-APP_URL        = 'http://APP_SERVER_PUBLIC_IP' // http://<APP_IP>
-```
+| Name | Value |
+|---|---|
+| `DOCKERHUB_USER` | apna Docker Hub username |
+| `APP_URL` | `http://<APP_IP>` |
 
-Commit + push:
-
-```bash
-git commit -am "Configure Jenkins pipeline" && git push
-```
+Save karo.
 
 ### 7.6 Pipeline job banao
 *New Item* → name `quizbattle` → **Pipeline** → OK
@@ -266,6 +273,8 @@ kubectl get hpa -n quizbattle
 | Problem | Solution |
 |---|---|
 | SonarQube nahi khul raha | CI server par `docker logs sonarqube`. 2–3 min wait karo. Memory issue ho to `sudo docker restart sonarqube` |
+| SonarQube webhook: `Invalid URL ... private network addresses` | *Administration → Configuration → General → Webhooks* mein **Allowed addresses** = `<CI_PRIVATE_IP>`, ya API se: `curl -u admin:<pass> -X POST http://<CI_IP>:9000/api/settings/set -d key=sonar.validateWebhooks.allowedAddresses -d values=<CI_PRIVATE_IP>` |
+| WiFi par port 9000 block hai | SonarQube port 80 par bhi chalta hai: `http://<CI_IP>` |
 | Quality Gate stage atka hua hai | SonarQube webhook URL check karo (private IP + `/sonarqube-webhook/` end mein `/` ke saath) |
 | `permission denied ... docker.sock` | CI server par `sudo systemctl restart jenkins` |
 | Pods `ImagePullBackOff` | Docker Hub par repos **public** hon aur `DOCKERHUB_USER` sahi ho |
