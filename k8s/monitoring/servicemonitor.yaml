@@ -1,0 +1,18 @@
+# Tells Prometheus to scrape GET /metrics on every backend pod every 15s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: quizbattle-backend
+  namespace: quizbattle
+  labels:
+    app: backend
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  namespaceSelector:
+    matchNames: [quizbattle]
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

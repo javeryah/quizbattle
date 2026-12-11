@@ -1,0 +1,53 @@
+# Base setup for every server: updates, basic tools, swap, timezone.
+- name: Common server setup
+  hosts: all
+  become: true
+  tasks:
+    - name: Wait for cloud-init to finish (fresh EC2)
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+    - name: Update apt cache and upgrade packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        cache_valid_time: 3600
+
+    - name: Install base packages
+      ansible.builtin.apt:
+        name: [curl, wget, git, unzip, jq, ca-certificates, gnupg, htop, apt-transport-https]
+        state: present
+
+    - name: Set timezone to Asia/Karachi
+      ansible.builtin.command: timedatectl set-timezone Asia/Karachi
+      changed_when: false
+
+    - name: Check for swap file
+      ansible.builtin.stat:
+        path: /swapfile
+      register: swapfile
+
+    - name: Create swap file (extra safety for 8 GB servers)
+      ansible.builtin.shell: |
+        fallocate -l {{ swap_size_mb }}M /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+      when: not swapfile.stat.exists
+
+    - name: Persist swap in fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
+
+    - name: Prefer RAM over swap
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-swappiness.conf
+        content: "vm.swappiness = 10\n"
+        mode: "0644"
+      notify: Reload sysctl
+
+  handlers:
+    - name: Reload sysctl
+      ansible.builtin.command: sysctl --system

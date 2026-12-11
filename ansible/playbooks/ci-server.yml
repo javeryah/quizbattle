@@ -1,0 +1,179 @@
+# CI server: Docker, Jenkins, Node.js, kubectl, Trivy and SonarQube (in Docker).
+- name: Configure CI/CD server (Jenkins + SonarQube + Trivy)
+  hosts: ci
+  become: true
+  tasks:
+    # ---------------- Docker ----------------
+    - name: Install Docker
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2]
+        state: present
+
+    - name: Enable Docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Let the ubuntu user run docker
+      ansible.builtin.user:
+        name: ubuntu
+        groups: docker
+        append: true
+
+    # ---------------- Java + Jenkins ----------------
+    - name: Install Java 21 (needed by Jenkins)
+      ansible.builtin.apt:
+        name: [fontconfig, openjdk-21-jre-headless]
+        state: present
+
+    - name: Add Jenkins signing key (2026 key)
+      ansible.builtin.get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /etc/apt/keyrings/jenkins-keyring.asc
+        mode: "0644"
+
+    - name: Add Jenkins LTS apt repository
+      ansible.builtin.deb822_repository:
+        name: jenkins
+        types: deb
+        uris: https://pkg.jenkins.io/debian-stable
+        suites: binary/
+        signed_by: /etc/apt/keyrings/jenkins-keyring.asc
+        state: present
+
+    - name: Install Jenkins
+      ansible.builtin.apt:
+        name: jenkins
+        state: present
+        update_cache: true
+
+    - name: Let Jenkins run docker
+      ansible.builtin.user:
+        name: jenkins
+        groups: docker
+        append: true
+      notify: Restart Jenkins
+
+    # ---------------- Node.js (unit tests + frontend build) ----------------
+    - name: Add NodeSource repository
+      ansible.builtin.shell: curl -fsSL https://deb.nodesource.com/setup_{{ nodejs_major }}.x | bash -
+      args:
+        creates: /etc/apt/sources.list.d/nodesource.list
+
+    - name: Install Node.js
+      ansible.builtin.apt:
+        name: nodejs
+        state: present
+
+    # ---------------- kubectl ----------------
+    - name: Install kubectl
+      ansible.builtin.shell: |
+        VER=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+        curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${VER}/bin/linux/amd64/kubectl"
+        chmod +x /usr/local/bin/kubectl
+      args:
+        creates: /usr/local/bin/kubectl
+
+    - name: Create Jenkins .kube directory
+      ansible.builtin.file:
+        path: /var/lib/jenkins/.kube
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: "0700"
+
+    - name: Give Jenkins the kubeconfig of the k3s cluster
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../files/kubeconfig-jenkins"
+        dest: /var/lib/jenkins/.kube/config
+        owner: jenkins
+        group: jenkins
+        mode: "0600"
+
+    # ---------------- Trivy (pinned version) ----------------
+    - name: Install Trivy {{ trivy_version }}
+      ansible.builtin.apt:
+        deb: "https://github.com/aquasecurity/trivy/releases/download/v{{ trivy_version }}/trivy_{{ trivy_version }}_Linux-64bit.deb"
+        state: present
+
+    # ---------------- SonarQube (runs in Docker) ----------------
+    - name: Kernel settings required by SonarQube's Elasticsearch
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-sonarqube.conf
+        content: |
+          vm.max_map_count = 524288
+          fs.file-max = 131072
+        mode: "0644"
+      register: sonar_sysctl
+
+    - name: Apply kernel settings now
+      ansible.builtin.command: sysctl --system
+      when: sonar_sysctl.changed
+
+    - name: Create SonarQube directory
+      ansible.builtin.file:
+        path: /opt/sonarqube
+        state: directory
+        mode: "0755"
+
+    - name: SonarQube docker-compose file
+      ansible.builtin.copy:
+        dest: /opt/sonarqube/docker-compose.yml
+        mode: "0644"
+        content: |
+          services:
+            sonarqube:
+              image: {{ sonarqube_image }}
+              container_name: sonarqube
+              restart: unless-stopped
+              ports:
+                - "9000:9000"
+              environment:
+                SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+                SONAR_WEB_JAVAOPTS: "-Xmx512m"
+                SONAR_CE_JAVAOPTS: "-Xmx512m"
+              volumes:
+                - sonarqube_data:/opt/sonarqube/data
+                - sonarqube_extensions:/opt/sonarqube/extensions
+                - sonarqube_logs:/opt/sonarqube/logs
+          volumes:
+            sonarqube_data:
+            sonarqube_extensions:
+            sonarqube_logs:
+
+    - name: Start SonarQube
+      ansible.builtin.command: docker compose up -d
+      args:
+        chdir: /opt/sonarqube
+      changed_when: false
+
+    # ---------------- Finish ----------------
+    - name: Make sure Jenkins is running
+      ansible.builtin.systemd:
+        name: jenkins
+        enabled: true
+        state: started
+
+    - name: Wait for Jenkins initial admin password
+      ansible.builtin.wait_for:
+        path: /var/lib/jenkins/secrets/initialAdminPassword
+        timeout: 300
+
+    - name: Read Jenkins initial admin password
+      ansible.builtin.slurp:
+        src: /var/lib/jenkins/secrets/initialAdminPassword
+      register: jenkins_pw
+
+    - name: Show CI URLs
+      ansible.builtin.debug:
+        msg:
+          - "Jenkins:   http://{{ ci_public_ip }}:8080"
+          - "Jenkins initial admin password: {{ jenkins_pw.content | b64decode | trim }}"
+          - "SonarQube: http://{{ ci_public_ip }}:9000  (first login admin / admin — it will ask you to change it)"
+
+  handlers:
+    - name: Restart Jenkins
+      ansible.builtin.systemd:
+        name: jenkins
+        state: restarted

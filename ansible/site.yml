@@ -1,0 +1,5 @@
+# Configure everything:   ansible-playbook site.yml
+# Order matters: the app server (k3s) must exist before Jenkins can get its kubeconfig.
+- import_playbook: playbooks/common.yml
+- import_playbook: playbooks/app-server.yml
+- import_playbook: playbooks/ci-server.yml

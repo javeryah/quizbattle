@@ -1,0 +1,102 @@
+# App server: k3s (lightweight Kubernetes) + Helm + Prometheus/Grafana monitoring stack.
+- name: Configure Kubernetes (k3s) app server
+  hosts: app
+  become: true
+  vars:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    monitoring_dir: /opt/quizbattle/monitoring
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  tasks:
+    - name: Install k3s
+      ansible.builtin.shell: >
+        curl -sfL https://get.k3s.io |
+        INSTALL_K3S_EXEC="server --tls-san {{ app_public_ip }} --tls-san {{ app_private_ip }} --write-kubeconfig-mode 644"
+        sh -
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Wait until the Kubernetes node is Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=180s
+      register: node_ready
+      retries: 10
+      delay: 10
+      until: node_ready.rc == 0
+      changed_when: false
+
+    - name: Install Helm
+      ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Add prometheus-community Helm repo
+      ansible.builtin.shell: |
+        helm repo add prometheus-community https://prometheus-community.github.io/helm-charts || true
+        helm repo update
+      changed_when: false
+
+    - name: Create monitoring files directory
+      ansible.builtin.file:
+        path: "{{ monitoring_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy monitoring manifests
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../k8s/monitoring/{{ item }}"
+        dest: "{{ monitoring_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [values.yaml, servicemonitor.yaml, alerts.yaml, grafana-dashboard.yaml]
+
+    - name: Set Grafana admin password in Helm values
+      ansible.builtin.replace:
+        path: "{{ monitoring_dir }}/values.yaml"
+        regexp: "__GRAFANA_PASSWORD__"
+        replace: "{{ grafana_admin_password }}"
+
+    - name: Install / upgrade kube-prometheus-stack (Prometheus + Grafana + Alertmanager)
+      ansible.builtin.command: >
+        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack
+        --namespace monitoring --create-namespace
+        -f {{ monitoring_dir }}/values.yaml
+        --wait --timeout 15m
+      changed_when: true
+
+    - name: Create the quizbattle namespace
+      ansible.builtin.shell: kubectl create namespace quizbattle --dry-run=client -o yaml | kubectl apply -f -
+      changed_when: false
+
+    - name: Apply ServiceMonitor, alert rules and Grafana dashboard
+      ansible.builtin.command: kubectl apply -f {{ monitoring_dir }}/{{ item }}
+      loop: [servicemonitor.yaml, alerts.yaml, grafana-dashboard.yaml]
+      changed_when: true
+
+    - name: Read kubeconfig
+      ansible.builtin.slurp:
+        src: "{{ kubeconfig }}"
+      register: kubeconfig_raw
+
+    # Jenkins talks to Kubernetes over the private network (allowed by the security group).
+    - name: Save kubeconfig for Jenkins (private IP)
+      ansible.builtin.copy:
+        content: "{{ kubeconfig_raw.content | b64decode | replace('127.0.0.1', app_private_ip) }}"
+        dest: "{{ playbook_dir }}/../files/kubeconfig-jenkins"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    # Your laptop talks to Kubernetes over the public IP.
+    - name: Save kubeconfig for your laptop (public IP)
+      ansible.builtin.copy:
+        content: "{{ kubeconfig_raw.content | b64decode | replace('127.0.0.1', app_public_ip) }}"
+        dest: "{{ playbook_dir }}/../files/kubeconfig-laptop"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    - name: Show monitoring URLs
+      ansible.builtin.debug:
+        msg:
+          - "Grafana:    http://{{ app_public_ip }}:30300  (admin / {{ grafana_admin_password }})"
+          - "Prometheus: http://{{ app_public_ip }}:30900"
+          - "Kubeconfig for laptop saved to ansible/files/kubeconfig-laptop"
