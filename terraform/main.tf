@@ -147,6 +147,11 @@ resource "aws_instance" "ci" {
     http_tokens = "required" # IMDSv2 only (security best practice)
   }
 
+  # A newer Ubuntu image must not destroy and recreate a running server
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   tags = { Name = "quizbattle-ci-server", Role = "ci" }
 }
 
@@ -165,6 +170,11 @@ resource "aws_instance" "app" {
 
   metadata_options {
     http_tokens = "required"
+  }
+
+  # A newer Ubuntu image must not destroy and recreate a running server
+  lifecycle {
+    ignore_changes = [ami]
   }
 
   tags = { Name = "quizbattle-app-server", Role = "app" }
