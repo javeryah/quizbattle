@@ -83,6 +83,7 @@ pipeline {
                           -e SONAR_USER_HOME=/usr/src/.sonar \
                           -v "$WORKSPACE:/usr/src" \
                           "$SCANNER_IMAGE" \
+                          -Dsonar.working.directory=/usr/src/.scannerwork \
                           -Dsonar.projectVersion="$IMAGE_TAG"
                     '''
                 }
@@ -119,13 +120,13 @@ pipeline {
                 sh 'trivy image --scanners vuln --severity HIGH,CRITICAL --format table -o reports/trivy-backend.txt  "$BACKEND_IMAGE:$IMAGE_TAG"'
                 sh 'trivy image --scanners vuln --severity HIGH,CRITICAL --format table -o reports/trivy-frontend.txt "$FRONTEND_IMAGE:$IMAGE_TAG"'
                 // 2) Misconfigurations in Dockerfiles, Kubernetes YAML and Terraform (IaC scan)
-                sh 'trivy config --severity HIGH,CRITICAL --skip-dirs "**/node_modules" -o reports/trivy-iac.txt .'
+                sh 'trivy config --severity HIGH,CRITICAL --skip-dirs "**/node_modules" --skip-dirs "**/.sonar" --skip-dirs "**/.scannerwork" -o reports/trivy-iac.txt .'
                 // 3) Gates — the build FAILS if:
                 //    a) a CRITICAL vulnerability that already has a fix is found in an image
                 //    b) a secret (API key, private key, token…) is committed in the repo
                 sh 'trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$BACKEND_IMAGE:$IMAGE_TAG"'
                 sh 'trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$FRONTEND_IMAGE:$IMAGE_TAG"'
-                sh 'trivy fs --scanners secret --skip-dirs "**/node_modules" --exit-code 1 .'
+                sh 'trivy fs --scanners secret --skip-dirs "**/node_modules" --skip-dirs "**/.sonar" --skip-dirs "**/.scannerwork" --exit-code 1 .'
             }
             post {
                 always { archiveArtifacts artifacts: 'reports/trivy-*.txt', allowEmptyArchive: true }
