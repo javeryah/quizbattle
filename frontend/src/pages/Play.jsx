@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { emit, getPlayerId, ordinal, socket, TILES } from '../lib.js';
+import { emit, getPlayerId, ordinal, REACTIONS, socket, TILES } from '../lib.js';
+import { play } from '../sound.js';
 import Countdown from '../components/Countdown.jsx';
+import Confetti from '../components/Confetti.jsx';
+import Settings from '../components/Settings.jsx';
+
+const REACTION_PHASES = ['lobby', 'answered', 'reveal', 'finished'];
 
 export default function Play() {
   const [params] = useSearchParams();
@@ -16,6 +21,7 @@ export default function Play() {
   const [final, setFinal] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confetti, setConfetti] = useState(0);
   const joined = useRef(null); // { code, name } once in a game
   const playerId = useRef(getPlayerId()).current;
 
@@ -57,11 +63,23 @@ export default function Play() {
       setResult({ ...mine, correctIndex: r.correctIndex, isLast: r.isLast });
       setScore(mine.score);
       setPhase('reveal');
+      if (mine.correct) {
+        play('correct');
+        setConfetti((n) => n + 1);
+      } else {
+        play('wrong');
+      }
     };
     const onFinished = ({ leaderboard }) => {
       const me = leaderboard.find((r) => r.id === playerId);
       setFinal({ me, total: leaderboard.length, top: leaderboard.slice(0, 3) });
       setPhase('finished');
+      if (me && me.rank <= 3) {
+        play('fanfare');
+        setConfetti((n) => n + 1);
+      } else {
+        play('reveal');
+      }
     };
     // Socket dropped (phone slept, wifi blip) — rejoin with the same player id.
     const onReconnect = () => {
@@ -95,16 +113,25 @@ export default function Play() {
     }
   };
 
+  const react = (emoji) => {
+    emit('player:react', { emoji }); // fire and forget; the server ignores spam
+  };
+
   return (
     <div className={`page play phase-${phase}`}>
       <nav className="topbar">
         <Link to="/" className="logo small">⚡ QuizBattle</Link>
-        {joined.current && (
-          <span className="pill">
-            {joined.current.name} · <b data-testid="player-score">{score.toLocaleString()}</b>
-          </span>
-        )}
+        <div className="row">
+          {joined.current && (
+            <span className="pill">
+              {joined.current.name} · <b data-testid="player-score">{score.toLocaleString()}</b>
+            </span>
+          )}
+          <Settings />
+        </div>
       </nav>
+
+      <Confetti fire={confetti} pieces={phase === 'finished' ? 120 : 60} />
 
       {error && <div className="toast error" role="alert" data-testid="join-error">{error}</div>}
 
@@ -201,6 +228,16 @@ export default function Play() {
             ))}
           </ol>
           <Link to="/" className="btn">Play again</Link>
+        </div>
+      )}
+
+      {REACTION_PHASES.includes(phase) && (
+        <div className="reaction-bar" aria-label="Send a reaction to the big screen">
+          {REACTIONS.map((emoji, i) => (
+            <button key={emoji} type="button" onClick={() => react(emoji)} aria-label={`Send ${emoji}`} data-testid={`react-${i}`}>
+              {emoji}
+            </button>
+          ))}
         </div>
       )}
     </div>
