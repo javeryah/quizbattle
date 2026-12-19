@@ -44,6 +44,9 @@ export const TILES = [
   { color: 'green', shape: '■' },
 ];
 
+// Must match REACTIONS in backend/src/game.js
+export const REACTIONS = ['🔥', '😂', '👏', '😮', '❤️', '🎉'];
+
 export const ordinal = (n) => {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;

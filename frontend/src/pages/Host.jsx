@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { api, emit, socket, TILES } from '../lib.js';
+import { play } from '../sound.js';
 import Countdown from '../components/Countdown.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
+import Confetti from '../components/Confetti.jsx';
+import Settings from '../components/Settings.jsx';
+
+const MAX_FLOATING = 40;
 
 const SESSION_KEY = 'qb_host';
 
@@ -17,6 +23,9 @@ export default function Host() {
   const [final, setFinal] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [qr, setQr] = useState('');
+  const [floating, setFloating] = useState([]); // emoji reactions flying up the screen
+  const [confetti, setConfetti] = useState(0);
   const gameRef = useRef(null);
   gameRef.current = game;
 
@@ -65,10 +74,19 @@ export default function Host() {
     const onReveal = (r) => {
       setReveal(r);
       setPhase('reveal');
+      play('reveal');
     };
     const onFinished = (f) => {
       setFinal(f);
       setPhase('finished');
+      play('fanfare');
+      setConfetti((n) => n + 1);
+    };
+    const onReaction = ({ emoji }) => {
+      const id = `${Date.now()}-${Math.random()}`;
+      const item = { id, emoji, left: 5 + Math.random() * 90, sway: (Math.random() - 0.5) * 80 };
+      setFloating((list) => [...list.slice(-(MAX_FLOATING - 1)), item]);
+      setTimeout(() => setFloating((list) => list.filter((x) => x.id !== id)), 3200);
     };
     const onReconnect = () => gameRef.current && rejoin();
 
@@ -77,6 +95,7 @@ export default function Host() {
     socket.on('answer:count', onCount);
     socket.on('question:reveal', onReveal);
     socket.on('game:finished', onFinished);
+    socket.on('reaction', onReaction);
     socket.io.on('reconnect', onReconnect);
     return () => {
       socket.off('lobby:update', onLobby);
@@ -84,6 +103,7 @@ export default function Host() {
       socket.off('answer:count', onCount);
       socket.off('question:reveal', onReveal);
       socket.off('game:finished', onFinished);
+      socket.off('reaction', onReaction);
       socket.io.off('reconnect', onReconnect);
     };
   }, [rejoin]);
@@ -120,13 +140,38 @@ export default function Host() {
   };
 
   const joinUrl = `${window.location.host}`;
+  const gameCode = game?.code;
+
+  // QR code with the join link, so players scan instead of typing the IP and PIN.
+  useEffect(() => {
+    if (!gameCode) return setQr('');
+    let cancelled = false;
+    QRCode.toDataURL(`${window.location.origin}/play?code=${gameCode}`, { margin: 1, width: 240, errorCorrectionLevel: 'M' })
+      .then((url) => !cancelled && setQr(url))
+      .catch(() => !cancelled && setQr(''));
+    return () => {
+      cancelled = true;
+    };
+  }, [gameCode]);
 
   return (
     <div className={`page host phase-${phase}`}>
       <nav className="topbar">
         <Link to="/" className="logo small">⚡ QuizBattle</Link>
-        {game && <span className="pill">PIN <b>{game.code}</b></span>}
+        <div className="row">
+          {game && <span className="pill">PIN <b>{game.code}</b></span>}
+          <Settings />
+        </div>
       </nav>
+
+      <Confetti fire={confetti} pieces={140} />
+      <div className="reactions-layer" aria-hidden>
+        {floating.map((r) => (
+          <span key={r.id} className="floating-reaction" style={{ left: `${r.left}%`, '--sway': `${r.sway}px` }} data-testid="floating-reaction">
+            {r.emoji}
+          </span>
+        ))}
+      </div>
 
       {error && <div className="toast error" role="alert" data-testid="host-error">{error}</div>}
 
@@ -160,13 +205,15 @@ export default function Host() {
       {phase === 'lobby' && game && (
         <section className="lobby">
           <div className="join-banner">
-            <div>
-              <p className="muted">Join at <b>{joinUrl}</b> with Game PIN:</p>
+            {qr && <img className="join-qr" src={qr} alt="Scan to join the game" width="150" height="150" data-testid="join-qr" />}
+            <div className="join-text">
+              <p className="muted">Scan the QR code, or join at <b>{joinUrl}</b> with Game PIN:</p>
               <div className="big-code" data-testid="game-code">{game.code}</div>
             </div>
             <div className="lobby-title">
               <h2>{game.title}</h2>
               <p className="muted">{game.total} questions</p>
+              <p className="muted small-print">Players can send emoji reactions from their phones 🔥</p>
             </div>
           </div>
 

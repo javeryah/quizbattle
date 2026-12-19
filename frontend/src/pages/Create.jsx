@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, TILES } from '../lib.js';
+import Settings from '../components/Settings.jsx';
 
 const blankQuestion = () => ({ text: '', options: ['', '', '', ''], correctIndex: 0, timeLimit: 20 });
 
@@ -39,7 +40,10 @@ export default function Create() {
     <div className="page create">
       <nav className="topbar">
         <Link to="/" className="logo small">⚡ QuizBattle</Link>
-        <Link to="/host" className="btn ghost small">Cancel</Link>
+        <div className="row">
+          <Settings />
+          <Link to="/host" className="btn ghost small">Cancel</Link>
+        </div>
       </nav>
 
       <form onSubmit={save}>

@@ -10,9 +10,11 @@ const {
   publicQuestion,
   scoreQuestion,
   buildLeaderboard,
+  isValidReaction,
 } = require('./game');
 
 const REVEAL_GRACE_MS = 600; // small grace period for network latency
+const REACTION_COOLDOWN_MS = 400; // one reaction per player every 0.4 s (stops spam)
 
 function registerSocketHandlers(io, { db, store }) {
   const timers = new Map(); // `${code}:${index}` -> timeout (local to this pod)
@@ -286,6 +288,22 @@ function registerSocketHandlers(io, { db, store }) {
         const total = Object.keys(players).length;
         io.to(`host:${code}`).emit('answer:count', { count, total });
         if (count >= total) await reveal(code, game.current); // everyone answered — reveal early
+      })
+    );
+
+    // Emoji reaction from a phone -> floats up on the host (projector) screen.
+    socket.on(
+      'player:react',
+      safe(async ({ emoji }, ack) => {
+        const { role, code } = socket.data || {};
+        if (role !== 'player') return ack({ ok: false, error: 'Join a game first' });
+        if (!isValidReaction(emoji)) return ack({ ok: false, error: 'Unknown reaction' });
+        const now = Date.now();
+        if (now - (socket.data.lastReactionAt || 0) < REACTION_COOLDOWN_MS) return ack({ ok: false, error: 'Slow down' });
+        socket.data.lastReactionAt = now;
+        io.to(`host:${code}`).emit('reaction', { emoji });
+        metrics.reactions.inc({ emoji });
+        ack({ ok: true });
       })
     );
 

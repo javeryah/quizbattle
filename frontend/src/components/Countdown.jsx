@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { play } from '../sound.js';
 
 /** Circular countdown. endsAt/serverNow come from the server; we correct for clock skew. */
 export default function Countdown({ endsAt, serverNow, timeLimit, size = 88 }) {
@@ -11,6 +12,10 @@ export default function Countdown({ endsAt, serverNow, timeLimit, size = 88 }) {
   }, [localEnd]);
 
   const seconds = Math.ceil(left / 1000);
+
+  useEffect(() => {
+    if (seconds > 0 && seconds <= 5) play('tick');
+  }, [seconds]);
   const r = size / 2 - 6;
   const c = 2 * Math.PI * r;
   const frac = timeLimit ? left / (timeLimit * 1000) : 0;
