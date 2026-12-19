@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { api, emit, socket, TILES } from '../lib.js';
+import { api, emit, random, socket, TILES } from '../lib.js';
 import { play } from '../sound.js';
 import Countdown from '../components/Countdown.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
@@ -83,8 +83,8 @@ export default function Host() {
       setConfetti((n) => n + 1);
     };
     const onReaction = ({ emoji }) => {
-      const id = `${Date.now()}-${Math.random()}`;
-      const item = { id, emoji, left: 5 + Math.random() * 90, sway: (Math.random() - 0.5) * 80 };
+      const id = `${Date.now()}-${random()}`;
+      const item = { id, emoji, left: 5 + random() * 90, sway: (random() - 0.5) * 80 };
       setFloating((list) => [...list.slice(-(MAX_FLOATING - 1)), item]);
       setTimeout(() => setFloating((list) => list.filter((x) => x.id !== id)), 3200);
     };
