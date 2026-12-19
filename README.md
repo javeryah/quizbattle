@@ -33,7 +33,7 @@ The app is the vehicle. **The real project is the DevOps lifecycle around it**: 
 | 4a | Infrastructure as Code | **Terraform**: EC2 instances, security groups, Elastic IPs, key pair, generated Ansible inventory | `terraform/` |
 | 4b | Configuration management | **Ansible**: installs Docker, Jenkins, SonarQube, Trivy, k3s, Helm, Prometheus/Grafana | `ansible/` |
 | 5 | CI/CD | **Jenkins** declarative pipeline triggered by GitHub push | `Jenkinsfile` |
-| 6 | Testing | **Node test runner** (37 unit/API tests) + **Playwright** E2E (a full 3-browser multiplayer game) | `backend/test/`, `e2e/` |
+| 6 | Testing | **Node test runner** (39 unit/API tests) + **Playwright** E2E (8 tests, incl. a full 3-browser multiplayer game) | `backend/test/`, `e2e/` |
 | 7 | Monitoring | **Prometheus + Grafana** (kube-prometheus-stack), custom app metrics, dashboard, alert rules | `backend/src/metrics.js`, `k8s/monitoring/` |
 | 8 | Security | **SonarQube** (code quality + quality gate) **and Trivy** (image CVEs, IaC misconfig, secret scan) | `sonar-project.properties`, `Jenkinsfile` |
 
@@ -134,6 +134,10 @@ quizbattle/
 
 - 4 built-in quizzes (DevOps Basics, Pakistan GK, Cricket, Tech) + **create your own** quiz in the UI
 - Real-time lobby, countdown timer, live answer counter, answer-distribution chart
+- **QR code** in the lobby: players scan it to join, no typing
+- **Emoji reactions** 🔥😂👏 sent from phones float up on the projector screen
+- **5 colour themes** (Slate, Party, Ocean, Sunset, Light) and **sound on/off**, remembered per browser
+- **Confetti + sound effects** for correct answers and the final podium
 - Speed-based scoring (500–1000 pts) + streak bonus 🔥
 - Host and players can refresh or reconnect without losing their game
 - Podium screen; results saved to PostgreSQL → all-time leaderboard
@@ -148,4 +152,5 @@ quizbattle/
 | `quizbattle_games_created_total` / `_finished_total` | game counters |
 | `quizbattle_players_joined_total` | total joins |
 | `quizbattle_answers_total{result}` | correct / wrong / missed answers |
+| `quizbattle_reactions_total{emoji}` | emoji reactions sent by players |
 | `http_request_duration_seconds` | API latency histogram by route and status |

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, TILES } from '../lib.js';
+import Settings from '../components/Settings.jsx';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -24,6 +25,10 @@ export default function Home() {
         {TILES.map((t, i) => (
           <span key={i} className={`floaty ${t.color}`} style={{ '--i': i }}>{t.shape}</span>
         ))}
+      </div>
+
+      <div className="settings-corner">
+        <Settings />
       </div>
 
       <header className="hero">

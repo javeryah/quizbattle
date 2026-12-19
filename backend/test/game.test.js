@@ -174,3 +174,12 @@ describe('scoreQuestion', () => {
     assert.deepEqual(r.counts, [0, 0, 0, 0]);
   });
 });
+
+describe('isValidReaction', () => {
+  test('accepts the allowed emojis', () => {
+    for (const e of game.REACTIONS) assert.equal(game.isValidReaction(e), true);
+  });
+  test('rejects anything else', () => {
+    for (const e of ['💩', '', 'hello', null, undefined, 42, ['🔥'], '🔥🔥']) assert.equal(game.isValidReaction(e), false);
+  });
+});

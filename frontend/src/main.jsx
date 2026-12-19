@@ -6,6 +6,9 @@ import Host from './pages/Host.jsx';
 import Play from './pages/Play.jsx';
 import Create from './pages/Create.jsx';
 import './styles.css';
+import { applyTheme, getTheme } from './theme.js';
+
+applyTheme(getTheme());
 
 function NotFound() {
   return (
