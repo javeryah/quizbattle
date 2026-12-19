@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { random } from '../lib.js';
 
 const COLORS = ['var(--accent)', 'var(--accent2)', 'var(--red)', 'var(--blue)', 'var(--yellow)', 'var(--green)'];
 
@@ -12,12 +13,12 @@ export default function Confetti({ fire, pieces = 90 }) {
     setBits(
       Array.from({ length: pieces }, (_, i) => ({
         id: `${fire}-${i}`,
-        left: Math.random() * 100,
-        delay: Math.random() * 0.6,
-        duration: 2.2 + Math.random() * 1.6,
+        left: random() * 100,
+        delay: random() * 0.6,
+        duration: 2.2 + random() * 1.6,
         color: COLORS[i % COLORS.length],
-        rotate: Math.random() * 360,
-        drift: (Math.random() - 0.5) * 160,
+        rotate: random() * 360,
+        drift: (random() - 0.5) * 160,
       }))
     );
     const t = setTimeout(() => setBits([]), 4600);
