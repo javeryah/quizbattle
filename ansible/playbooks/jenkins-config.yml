@@ -183,7 +183,9 @@
         mode: "0644"
         content: |
           [Service]
-          Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false"
+          # CSP= (empty) lets the Playwright HTML report run its JavaScript inside Jenkins.
+          # Jenkins blocks scripts in archived reports by default, which shows a blank page.
+          Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false -Dhudson.model.DirectoryBrowserSupport.CSP="
           Environment="CASC_JENKINS_CONFIG={{ jenkins_home }}/casc/jenkins.yaml"
       register: jenkins_override
 
