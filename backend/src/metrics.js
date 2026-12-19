@@ -56,6 +56,13 @@ const quizzesCreated = new client.Counter({
   registers: [register],
 });
 
+const reactions = new client.Counter({
+  name: 'quizbattle_reactions_total',
+  help: 'Emoji reactions sent by players to the host screen',
+  labelNames: ['emoji'],
+  registers: [register],
+});
+
 /** Express middleware that times every request. */
 function httpMetrics(req, res, next) {
   if (req.path === '/metrics') return next();
@@ -77,4 +84,5 @@ module.exports = {
   playersJoined,
   answers,
   quizzesCreated,
+  reactions,
 };

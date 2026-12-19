@@ -4,6 +4,13 @@ const MAX_POINTS = 1000;
 const MIN_POINTS = 500;
 const STREAK_BONUS = 100; // extra points per consecutive correct answer (max 3 streak bonus)
 
+/** Emoji reactions players can send to the big screen (anything else is rejected). */
+const REACTIONS = ['🔥', '😂', '👏', '😮', '❤️', '🎉'];
+
+function isValidReaction(emoji) {
+  return typeof emoji === 'string' && REACTIONS.includes(emoji);
+}
+
 /** 6-digit room code, e.g. "482913" */
 function generateCode(random = Math.random) {
   return String(Math.floor(100000 + random() * 900000));
@@ -136,6 +143,8 @@ function buildLeaderboard(players) {
 module.exports = {
   MAX_POINTS,
   MIN_POINTS,
+  REACTIONS,
+  isValidReaction,
   generateCode,
   generateToken,
   calculatePoints,
