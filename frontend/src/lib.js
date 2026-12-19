@@ -28,10 +28,17 @@ export async function api(path, options = {}) {
   return data;
 }
 
+/** Random number in [0, 1) from the browser's crypto API (no Math.random, which SonarQube flags). */
+export function random() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0] / 2 ** 32;
+}
+
 export function getPlayerId() {
   let id = localStorage.getItem('qb_player_id');
   if (!id) {
-    id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replace(/[^a-z0-9-]/gi, '');
+    id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${random().toString(36).slice(2)}`).replace(/[^a-z0-9-]/gi, '');
     localStorage.setItem('qb_player_id', id);
   }
   return id;
