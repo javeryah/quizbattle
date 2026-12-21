@@ -124,7 +124,7 @@ quizbattle/
 ├── k8s/                Kubernetes manifests (+ monitoring/ for Prometheus & Grafana)
 ├── terraform/          AWS infrastructure (EC2, security groups, EIPs)
 ├── ansible/            Server configuration playbooks
-├── docs/               Setup guide + viva preparation
+├── docs/               Setup guide + screenshots
 ├── Jenkinsfile         CI/CD pipeline
 ├── sonar-project.properties
 └── docker-compose.yml  Local development
